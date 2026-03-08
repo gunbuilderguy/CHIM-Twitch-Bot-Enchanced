@@ -17,6 +17,9 @@ $rolemasterEncounter = isset($data['rolemasterEncounter']) ? $data['rolemasterEn
 $useCommandPrefix = isset($data['useCommandPrefix']) ? $data['useCommandPrefix'] : true;
 $commandPrefix = isset($data['commandPrefix']) ? preg_replace('/[^a-zA-Z0-9]/', '', $data['commandPrefix']) : 'Rolemaster';
 $helpKeywords = isset($data['helpKeywords']) ? $data['helpKeywords'] : 'help,ai,Rolemaster,rp';
+$requireChannelPoints = isset($data['requireChannelPoints']) ? $data['requireChannelPoints'] : false;
+$channelRewardId = isset($data['channelRewardId']) ? preg_replace('/[^a-zA-Z0-9\-]/', '', $data['channelRewardId']) : '';
+$npcSpeakEnabled = isset($data['npcSpeakEnabled']) ? $data['npcSpeakEnabled'] : false;
 
 // Build command name mapping
 $commandNameMap = [
@@ -50,6 +53,9 @@ $env_vars['TBOT_USE_COMMAND_PREFIX'] = $useCommandPrefix ? "1" : "0";
 $env_vars['TBOT_COMMAND_PREFIX'] = $commandPrefix;
 $env_vars['TBOT_HELP_KEYWORDS'] = $helpKeywords;
 $env_vars['TBOT_COMMAND_NAME_MAP'] = json_encode($commandNameMap);
+$env_vars['TBOT_REQUIRE_CHANNEL_POINTS'] = $requireChannelPoints ? "1" : "0";
+$env_vars['TBOT_CHANNEL_REWARD_ID'] = $channelRewardId;
+$env_vars['TBOT_NPC_SPEAK_ENABLED'] = $npcSpeakEnabled ? "1" : "0";
 
 // Save env vars
 $success = file_put_contents($env_file, json_encode($env_vars));
@@ -71,7 +77,10 @@ if ($success) {
             'useCommandPrefix' => $env_vars['TBOT_USE_COMMAND_PREFIX'] === "1",
             'commandPrefix' => $env_vars['TBOT_COMMAND_PREFIX'],
             'helpKeywords' => $env_vars['TBOT_HELP_KEYWORDS'],
-            'commandNameMap' => $commandNameMap
+            'commandNameMap' => $commandNameMap,
+            'requireChannelPoints' => $env_vars['TBOT_REQUIRE_CHANNEL_POINTS'] === "1",
+            'channelRewardId' => $env_vars['TBOT_CHANNEL_REWARD_ID'],
+            'npcSpeakEnabled' => $env_vars['TBOT_NPC_SPEAK_ENABLED'] === "1"
         ]
     ]);
 } else {

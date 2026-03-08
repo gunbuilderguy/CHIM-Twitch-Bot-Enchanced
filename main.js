@@ -216,6 +216,9 @@ function saveSettings() {
     const cmd_spawn = document.getElementById('cmd_spawn').value.replace(/[^a-zA-Z0-9]/g, '');
             // Encounter command is disabled
         // const cmd_encounter = document.getElementById('cmd_encounter').value.replace(/[^a-zA-Z0-9]/g, '');
+    const npcSpeakEnabled = document.getElementById('npc_speak_enabled').checked;
+    const requireChannelPoints = document.getElementById('require_channel_points').checked;
+    const channelRewardId = document.getElementById('channel_reward_id').value.trim();
 
     fetch('update_bot_settings.php', {
         method: 'POST',
@@ -242,6 +245,9 @@ function saveSettings() {
             cmd_spawn: cmd_spawn,
             // Encounter command is disabled
             // cmd_encounter: cmd_encounter
+            npcSpeakEnabled: npcSpeakEnabled,
+            requireChannelPoints: requireChannelPoints,
+            channelRewardId: channelRewardId
         })
     })
     .then(response => response.json())
@@ -290,6 +296,13 @@ function loadSettings() {
                     document.getElementById('cmd_spawn').value = data.settings.commandNameMap.spawn ?? 'spawn';
                     // Encounter command is disabled
         // document.getElementById('cmd_encounter').value = data.settings.commandNameMap.encounter ?? 'encounter';
+                }
+
+                document.getElementById('npc_speak_enabled').checked = data.settings.npcSpeakEnabled ?? false;
+                document.getElementById('require_channel_points').checked = data.settings.requireChannelPoints ?? false;
+                document.getElementById('channel_reward_id').value = data.settings.channelRewardId ?? '';
+                if (typeof updateChannelRewardIdVisibility === 'function') {
+                    updateChannelRewardIdVisibility(data.settings.requireChannelPoints ?? false);
                 }
 
                 // Update test command placeholder after loading settings

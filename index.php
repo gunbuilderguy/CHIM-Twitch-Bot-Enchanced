@@ -212,6 +212,9 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
             const rolemasterImpersonationToggle = document.getElementById('rolemaster_impersonation');
             const rolemasterSpawnToggle = document.getElementById('rolemaster_spawn');
             const rolemasterEncounterToggle = document.getElementById('rolemaster_encounter');
+            const npcSpeakToggle = document.getElementById('npc_speak_enabled');
+            const requireChannelPointsToggle = document.getElementById('require_channel_points');
+            const channelRewardIdInput = document.getElementById('channel_reward_id');
             const saveButton = document.querySelector('.save-controls-btn');
             const settingsGroup = document.querySelector('.settings-group');
             const configureButton = document.querySelector('.settings-button');
@@ -230,6 +233,9 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
                 rolemasterImpersonationToggle,
                 rolemasterSpawnToggle,
                 rolemasterEncounterToggle,
+                npcSpeakToggle,
+                requireChannelPointsToggle,
+                channelRewardIdInput,
                 saveButton,
                 configureButton
             ];
@@ -272,6 +278,9 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
             const rolemasterSpawn = document.getElementById('rolemaster_spawn').checked;
             const rolemasterEncounter = document.getElementById('rolemaster_encounter').checked;
             const commandPrefix = document.getElementById('command_prefix').value.replace(/[^a-zA-Z0-9]/g, '');
+            const npcSpeakEnabled = document.getElementById('npc_speak_enabled').checked;
+            const requireChannelPoints = document.getElementById('require_channel_points').checked;
+            const channelRewardId = document.getElementById('channel_reward_id').value.trim();
 
             fetch('update_bot_settings.php', {
                 method: 'POST',
@@ -288,7 +297,10 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
                     rolemasterImpersonation: rolemasterImpersonation,
                     rolemasterSpawn: rolemasterSpawn,
                     rolemasterEncounter: rolemasterEncounter,
-                    commandPrefix: commandPrefix
+                    commandPrefix: commandPrefix,
+                    npcSpeakEnabled: npcSpeakEnabled,
+                    requireChannelPoints: requireChannelPoints,
+                    channelRewardId: channelRewardId
                 })
             })
             .then(response => response.json())
@@ -306,7 +318,11 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
                     // Encounter command is disabled
         // document.getElementById('rolemaster_encounter').checked = data.settings.rolemasterEncounter;
                     document.getElementById('command_prefix').value = data.settings.commandPrefix ?? 'Rolemaster';
-                    
+                    document.getElementById('npc_speak_enabled').checked = data.settings.npcSpeakEnabled ?? false;
+                    document.getElementById('require_channel_points').checked = data.settings.requireChannelPoints ?? false;
+                    document.getElementById('channel_reward_id').value = data.settings.channelRewardId ?? '';
+                    updateChannelRewardIdVisibility(data.settings.requireChannelPoints ?? false);
+
                     // Update button states
                     document.getElementById('whitelist_btn').disabled = !data.settings.whitelistEnabled;
                 } else {
@@ -342,7 +358,11 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
                         // Encounter command is disabled
         // document.getElementById('rolemaster_encounter').checked = data.settings.rolemasterEncounter ?? true;
                         document.getElementById('command_prefix').value = data.settings.commandPrefix ?? 'Rolemaster';
-                        
+                        document.getElementById('npc_speak_enabled').checked = data.settings.npcSpeakEnabled ?? false;
+                        document.getElementById('require_channel_points').checked = data.settings.requireChannelPoints ?? false;
+                        document.getElementById('channel_reward_id').value = data.settings.channelRewardId ?? '';
+                        updateChannelRewardIdVisibility(data.settings.requireChannelPoints ?? false);
+
                         // Update button states
                         document.getElementById('whitelist_btn').disabled = !(data.settings.whitelistEnabled ?? false);
                     } else {
@@ -723,11 +743,48 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
 
                             <div class="toggle-container" style="display: none;">
                                 <label class="toggle-switch">
-                                    <input type="checkbox" id="rolemaster_encounter" name="tbot_rolemaster_encounter_enabled" 
+                                    <input type="checkbox" id="rolemaster_encounter" name="tbot_rolemaster_encounter_enabled"
                                         <?= ($env_vars['TBOT_ROLEMASTER_ENCOUNTER_ENABLED'] ?? '0') === '1' ? 'checked' : '' ?>>
                                     <span class="toggle-slider"></span>
                                 </label>
                                 <span class="toggle-label">⚔️ Encounter Command</span>
+                            </div>
+
+                            <!-- NPC Speak Command -->
+                            <div class="toggle-container">
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="npc_speak_enabled" name="tbot_npc_speak_enabled"
+                                        <?= ($env_vars['TBOT_NPC_SPEAK_ENABLED'] ?? '0') === '1' ? 'checked' : '' ?>>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                                <span class="toggle-label">🗨️ NPC Speak Command (<code>/NPCName sentence</code>)</span>
+                            </div>
+                            <p class="input-description" style="margin-top:0; padding-left:58px;">
+                                Lets viewers type <b>/NPCName Hello there!</b> to make a named NPC say that exact sentence.
+                            </p>
+
+                            <!-- Channel Points Redemption -->
+                            <div class="channel-points-section" style="margin-top:16px; padding:12px; background:rgba(0,0,0,0.15); border-radius:6px;">
+                                <div class="toggle-container">
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="require_channel_points" name="tbot_require_channel_points"
+                                            <?= ($env_vars['TBOT_REQUIRE_CHANNEL_POINTS'] ?? '0') === '1' ? 'checked' : '' ?>>
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                    <span class="toggle-label">⭐ Require Channel Points Redemption</span>
+                                </div>
+                                <p class="input-description" style="margin-top:4px; padding-left:58px;">
+                                    When enabled, the bot only responds to commands from a Channel Points reward with text input — not regular chat messages.
+                                </p>
+                                <div class="command-prefix-container" id="channel_reward_id_container" style="<?= ($env_vars['TBOT_REQUIRE_CHANNEL_POINTS'] ?? '0') !== '1' ? 'opacity:0.5;pointer-events:none;' : '' ?>">
+                                    <label for="channel_reward_id">Reward ID <span style="font-weight:normal;font-size:0.85em;">(optional — leave blank to accept any reward)</span>:</label>
+                                    <input type="text" id="channel_reward_id" name="tbot_channel_reward_id"
+                                        value="<?= htmlspecialchars($env_vars['TBOT_CHANNEL_REWARD_ID'] ?? '') ?>"
+                                        placeholder="e.g. 12345-abc-6789-def"
+                                        maxlength="64"
+                                        style="width:260px;">
+                                    <span class="input-description">The UUID of the specific Channel Points reward to listen for. Find it in Twitch EventSub or your dashboard.</span>
+                                </div>
                             </div>
 
                             <!-- Cooldown Container MOVED inside here -->
@@ -873,6 +930,14 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
                     <h3>⚔️ Rolemaster:encounter:</h3>
                     <p class="command-description"><i>Creates a random encounter or event in the current location.</i></p>
                     <p class="command-example">Rolemaster:encounter: A group of bandits ambush the party</p>
+                </div>
+
+                <h3 class="commands-section-title">NPC Speak Command</h3>
+                <div class="command-card">
+                    <h3>🗨️ /NPCName sentence</h3>
+                    <p class="command-description"><i>Makes the named NPC say the specified sentence out loud. Enable "NPC Speak Command" in settings. Can be restricted to Channel Points redemptions only.</i></p>
+                    <p class="command-example">/Lydia Hello adventurer, welcome to the plains of Whiterun!</p>
+                    <p class="command-example">/Mikael Tell me, traveler, what brings you to Riverwood?</p>
                 </div>
 
                 <h3 class="commands-section-title">Moderation Commands</h3>
@@ -1078,6 +1143,18 @@ $log_content = file_exists($log_file) ? array_slice(file($log_file), -25) : []; 
         if (!this.checked) {
             showToast('Allowed Users List disabled', 'info');
         }
+    });
+
+    function updateChannelRewardIdVisibility(enabled) {
+        const container = document.getElementById('channel_reward_id_container');
+        if (container) {
+            container.style.opacity = enabled ? '1' : '0.5';
+            container.style.pointerEvents = enabled ? '' : 'none';
+        }
+    }
+
+    document.getElementById('require_channel_points').addEventListener('change', function() {
+        updateChannelRewardIdVisibility(this.checked);
     });
     </script>
 </body>

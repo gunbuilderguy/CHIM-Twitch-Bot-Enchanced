@@ -30,6 +30,13 @@ class CommandHandler {
     private $channel_owner;
     private $moderators = array();
     
+    // Channel points settings
+    private $require_channel_points;
+    private $channel_reward_id;
+
+    // NPC speak command
+    private $npc_speak_enabled;
+
     // Legal encounter NPCs for validation
     private $legal_encounter_npcs = [
         "bandit", "bear", "wolf", "draugr", "skeleton", "spider", "troll", 
@@ -76,6 +83,11 @@ class CommandHandler {
             'spawn' => (getenv("TBOT_ROLEMASTER_SPAWN_ENABLED") ?: "0") === "1",
             'encounter' => (getenv("TBOT_ROLEMASTER_ENCOUNTER_ENABLED") ?: "0") === "1"
         ];
+
+        // Channel points settings
+        $this->require_channel_points = (getenv("TBOT_REQUIRE_CHANNEL_POINTS") ?: "0") === "1";
+        $this->channel_reward_id = getenv("TBOT_CHANNEL_REWARD_ID") ?: "";
+        $this->npc_speak_enabled = (getenv("TBOT_NPC_SPEAK_ENABLED") ?: "0") === "1";
 
         // Initialize list management
         $this->lists_file = __DIR__ . "/user_lists.json";
@@ -184,7 +196,35 @@ class CommandHandler {
         return $this->command_name_reverse_map[$userCommand] ?? $userCommand;
     }
 
-    public function parseCommand($user, $message, $isMod = false, $isSub = false) {
+    public function parseCommand($user, $message, $isMod = false, $isSub = false, $isChannelReward = false, $rewardId = '') {
+        // Enforce channel points requirement before anything else
+        if ($this->require_channel_points) {
+            if (!$isChannelReward) {
+                return false; // Only process channel point redemptions
+            }
+            // If a specific reward ID is configured, enforce it
+            if (!empty($this->channel_reward_id) && $rewardId !== $this->channel_reward_id) {
+                return false; // Wrong reward
+            }
+        }
+
+        // Check for NPC speak command: /npcname sentence
+        if ($this->npc_speak_enabled && strlen($message) > 1 && $message[0] === '/') {
+            $body = substr($message, 1); // strip leading /
+            $spacePos = strpos($body, ' ');
+            if ($spacePos !== false && $spacePos > 0) {
+                $npcName = substr($body, 0, $spacePos);
+                $sentence = trim(substr($body, $spacePos + 1));
+                if (!empty($npcName) && !empty($sentence)) {
+                    if (!$this->canUserUseCommands($user, $isMod, $isSub)) {
+                        return false;
+                    }
+                    $this->checkAndReloadLists();
+                    return $this->handleNpcSpeak($user, $npcName, $sentence);
+                }
+            }
+        }
+
         // First check if this is a help command
         $helpType = $this->isHelpCommand($message);
         if ($helpType !== false) {
@@ -453,6 +493,14 @@ class CommandHandler {
             $helpMessage .= " ⚔️ $format Create an enemy encounter";
         }
 
+        if ($this->npc_speak_enabled) {
+            $helpMessage .= " 🗨️ /NPCName sentence — Make a named NPC say something";
+        }
+
+        if ($this->require_channel_points) {
+            $helpMessage .= " | ⭐ Commands require a Channel Points redemption";
+        }
+
         $this->sendMessage($helpMessage);
     }
 
@@ -565,10 +613,12 @@ class CommandHandler {
                 
             case 'permissions':
                 // Send current permission settings
-                $permMessage = sprintf("🔒 Current Permissions: Mods Only: %s | Subs Only: %s | Whitelist: %s | Commands: %s%s%s%s%s",
+                $permMessage = sprintf("🔒 Current Permissions: Mods Only: %s | Subs Only: %s | Whitelist: %s | Channel Points: %s | NPC Speak: %s | Commands: %s%s%s%s%s",
                     $this->mods_only ? "✅" : "❌",
                     $this->subs_only ? "✅" : "❌",
                     $this->whitelist_enabled ? "✅" : "❌",
+                    $this->require_channel_points ? "✅" : "❌",
+                    $this->npc_speak_enabled ? "✅" : "❌",
                     $this->command_types_enabled['instruction'] ? "🎬" : "❌",
                     $this->command_types_enabled['suggestion'] ? "🕒" : "❌",
                     $this->command_types_enabled['impersonation'] ? "🗣️" : "❌",
@@ -584,6 +634,31 @@ class CommandHandler {
         }
     }
     
+    /**
+     * Handle /npcname sentence — make a named NPC speak a specific line.
+     * Uses the 'suggestion' task type so CHIM queues the NPC dialogue.
+     */
+    private function handleNpcSpeak($user, $npcName, $sentence) {
+        // Sanitize NPC name: letters, numbers, spaces only
+        $sanitizedNpcName = preg_replace('/[^a-zA-Z0-9\s]/', '', $npcName);
+        $sanitizedNpcName = trim($sanitizedNpcName);
+
+        if (empty($sanitizedNpcName)) {
+            $this->handleInvalidCommand("❌ Invalid NPC name. Use letters and numbers only.");
+            return false;
+        }
+
+        // Build instruction text: tell the named NPC to speak the exact sentence
+        $freeText = $sanitizedNpcName . " says out loud: " . $sentence;
+
+        if ($this->executeCommand($user, 'rolemaster', 'suggestion', $freeText)) {
+            $this->invalid_command_count = 0;
+            $this->sendMessage("✅ " . $sanitizedNpcName . " will speak!");
+            return true;
+        }
+        return false;
+    }
+
     /**
      * Handle encounter-specific API call for spawning NPCs
      * Validates NPC type and makes REST API call to spawn encounters

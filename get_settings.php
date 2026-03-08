@@ -24,7 +24,10 @@ $defaultSettings = [
         'impersonation' => 'impersonation',
         'spawn' => 'spawn',
         'encounter' => 'encounter'
-    ]
+    ],
+    'requireChannelPoints' => false,
+    'channelRewardId' => '',
+    'npcSpeakEnabled' => false
 ];
 
 // Load settings from settings.json if it exists
@@ -60,6 +63,9 @@ if (file_exists($env_file)) {
             $settings['commandNameMap'] = $commandMap;
         }
     }
+    if (isset($env_vars['TBOT_REQUIRE_CHANNEL_POINTS'])) $settings['requireChannelPoints'] = $env_vars['TBOT_REQUIRE_CHANNEL_POINTS'] === "1";
+    if (isset($env_vars['TBOT_CHANNEL_REWARD_ID'])) $settings['channelRewardId'] = $env_vars['TBOT_CHANNEL_REWARD_ID'];
+    if (isset($env_vars['TBOT_NPC_SPEAK_ENABLED'])) $settings['npcSpeakEnabled'] = $env_vars['TBOT_NPC_SPEAK_ENABLED'] === "1";
 }
 
 echo json_encode([

@@ -37,6 +37,9 @@ $ROLEMASTER_SUGGESTION_ENABLED = (getenv("TBOT_ROLEMASTER_SUGGESTION_ENABLED") ?
 $ROLEMASTER_IMPERSONATION_ENABLED = (getenv("TBOT_ROLEMASTER_IMPERSONATION_ENABLED") ?: "0") === "1"; // Default to false
 $ROLEMASTER_SPAWN_ENABLED = (getenv("TBOT_ROLEMASTER_SPAWN_ENABLED") ?: "0") === "1"; // Default to false
 $USE_COMMAND_PREFIX = (getenv("TBOT_USE_COMMAND_PREFIX") ?: "1") === "1"; // Default to true
+$REQUIRE_CHANNEL_POINTS = (getenv("TBOT_REQUIRE_CHANNEL_POINTS") ?: "0") === "1"; // Default to false
+$CHANNEL_REWARD_ID = getenv("TBOT_CHANNEL_REWARD_ID") ?: ""; // Optional specific reward ID
+$NPC_SPEAK_ENABLED = (getenv("TBOT_NPC_SPEAK_ENABLED") ?: "0") === "1"; // Default to false
 
 // Help keywords configuration
 $HELP_KEYWORDS = array_filter(explode(',', getenv("TBOT_HELP_KEYWORDS") ?: "help,ai,Rolemaster,rp"));
@@ -95,6 +98,8 @@ ROLEMASTER COMMANDS:
   - Suggestion: " . ($ROLEMASTER_SUGGESTION_ENABLED ? "Yes" : "No") . "
   - Impersonation: " . ($ROLEMASTER_IMPERSONATION_ENABLED ? "Yes" : "No") . "
   - Spawn: " . ($ROLEMASTER_SPAWN_ENABLED ? "Yes" : "No") . "
+CHANNEL POINTS: " . ($REQUIRE_CHANNEL_POINTS ? "Required" : "Not Required") . "
+NPC SPEAK: " . ($NPC_SPEAK_ENABLED ? "Yes" : "No") . "
 " . PHP_EOL;
 
 $child_pid = null;
@@ -238,13 +243,17 @@ function runBot($server, $port, $username, $oauth, $channel)
                 
                 // Determine subscriber and moderator status from tags
                 $isMod = (isset($tags['badges']) && strpos($tags['badges'], 'moderator/') !== false);
-                $isSub = (isset($tags['subscriber']) && $tags['subscriber'] === '1') || 
+                $isSub = (isset($tags['subscriber']) && $tags['subscriber'] === '1') ||
                          (isset($tags['badges']) && strpos($tags['badges'], 'subscriber/') !== false);
-                
-                echo "💬 $user: $message (Sub: " . ($isSub ? 'Yes' : 'No') . ", Mod: " . ($isMod ? 'Yes' : 'No') . ")\n";
-                
+
+                // Detect channel point redemptions (custom-reward-id tag present and non-empty)
+                $rewardId = isset($tags['custom-reward-id']) ? $tags['custom-reward-id'] : '';
+                $isChannelReward = !empty($rewardId);
+
+                echo "💬 $user: $message (Sub: " . ($isSub ? 'Yes' : 'No') . ", Mod: " . ($isMod ? 'Yes' : 'No') . ", Reward: " . ($isChannelReward ? $rewardId : 'None') . ")\n";
+
                 // Let CommandHandler handle the message
-                $commandHandler->parseCommand($user, $message, $isMod, $isSub);
+                $commandHandler->parseCommand($user, $message, $isMod, $isSub, $isChannelReward, $rewardId);
             }
         }
         
